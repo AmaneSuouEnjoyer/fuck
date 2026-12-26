@@ -318,64 +318,81 @@ function applyProvinceResults(
 // ============================================================
 // D3 RENDER FUNCTION (generic)
 // ============================================================
-// Swing arrows (vs real 2023) and winning-margin circles
-function drawOverlay(g: any, data: any, base: any, mode: string, scales: any, names: Record<string, string>, onHover: any) {
+// "ESKİŞEHİR" -> "Eskişehir" (Turkish I/İ rules); mixed-case names are left alone
+function titleTr(name: string) {
+  return name.replace(/\p{Lu}{2,}/gu, (w) => w[0] + w.slice(1).toLocaleLowerCase("tr-TR"));
+}
+
+// Adds the real 2023 percentage next to each game result
+function addReal(game: any, real: any) {
+  Object.entries(game || {}).forEach(([key, row]: [string, any]) => {
+    Object.keys(row).forEach((c) => {
+      if (c !== "winner" && real?.[key]?.[c]) row[c].real = parseFloat(real[key][c].pct);
+    });
+  });
+}
+
+// Erdogan's lead over the main opposition, game minus real 2023, in points
+function lead(d: any, field: "pct" | "real") {
+  const v = (c: string) => parseFloat(d?.[c]?.[field] ?? 0) || 0;
+  return v("rte") - Math.max(v("kk"), v("my"));
+}
+
+// Arrows (shift vs real 2023, per province) and winning-margin circles
+function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record<string, string>, onHover: any) {
   const num = (v: any) => parseInt(String(v).replace(/\./g, "")) || 0;
-  const color = (c: string) => (scales[c] ? scales[c](80) : "#64748b");
-  const groups: Record<string, { els: any[]; title: string }> = {};
-  d3.selectAll("#features > g").each(function (this: any) {
+  const groups: Record<string, any[]> = {};
+  const titles: Record<string, string> = {};
+  g.selectAll("#features > g").each(function (this: any) {
     const id = normalizeName(this.getAttribute("id") || "");
     const key = mode === "swing" ? id.split("-")[0] : id;
-    (groups[key] ||= { els: [], title: this.getAttribute("title") || id.replace(/^[0-9]+-/, "") }).els.push(this);
+    (groups[key] ||= []).push(this);
+    titles[key] = mode === "swing" ? names[key] || key : this.getAttribute("title") || id.replace(/^[0-9]+-/, "");
   });
-  d3.selectAll("#features path").style("fill", "#e2e8f0");
+  g.selectAll("#features path").style("fill", "#e2e8f0");
 
-  const rows = Object.entries(groups).filter(([k]) => data[k]).map(([k, group]) => {
+  const rows = Object.keys(groups).filter((k) => data[k]?.winner).map((k) => {
+    const boxes = groups[k].map((e) => e.getBBox());
+    const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width));
+    const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
     const d = data[k];
-    const boxes = group.els.map((e) => e.getBBox());
-    const x = boxes.reduce((a, b) => a + b.x + b.width / 2, 0) / boxes.length;
-    const y = boxes.reduce((a, b) => a + b.y + b.height / 2, 0) / boxes.length;
     const votes = Object.keys(d).filter((c) => c !== "winner").map((c) => num(d[c].votes)).sort((a, b) => b - a);
-    return { k, d, x, y, title: group.title, margin: votes[0] - (votes[1] || 0) };
+    return { d, x: (left + right) / 2, y: (top + bottom) / 2, title: titles[k], margin: votes[0] - (votes[1] || 0) };
   });
   const maxMargin = Math.max(1, ...rows.map((r) => r.margin));
 
   rows.forEach((r) => {
+    const mark = g.append("g")
+      .style("cursor", "pointer")
+      .on("mouseover", () => onHover(r.title, r.d))
+      .on("mouseout", () => onHover("", null));
     if (mode === "gap") {
-      if (!r.d.winner) return;
-      g.append("circle")
+      mark.append("circle")
         .attr("cx", r.x).attr("cy", r.y)
         .attr("r", 2 + 23 * Math.sqrt(r.margin / maxMargin))
-        .style("fill", color(r.d.winner)).style("stroke", "white").style("opacity", 0.85)
-        .on("mouseover", () => onHover(r.title, r.d))
-        .on("mouseout", () => onHover("", null));
+        .style("fill", scales[r.d.winner] ? scales[r.d.winner](80) : "#64748b")
+        .style("stroke", "white").style("opacity", 0.85);
       return;
     }
-    let best = "";
-    let swing = 0;
-    Object.keys(r.d).filter((c) => c !== "winner").forEach((c) => {
-      const before = base?.[r.k]?.[c === "my" ? "kk" : c];
-      const diff = parseFloat(r.d[c].pct || 0) - parseFloat(before?.pct || 0);
-      if (diff > swing) { best = c; swing = diff; }
-    });
-    if (!best) return;
-    const t = Math.min(swing, 20) / 20;
-    const len = 10 + 40 * t;
-    const dx = best === "rte" ? len / 2 : best === "kk" || best === "my" ? -len / 2 : 0;
-    const dy = dx === 0 ? -len / 2 : 0;
-    const x2 = r.x + dx, y2 = r.y + dy;
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const arrow = g.append("g")
-      .on("mouseover", () => onHover(`${names[r.k] || r.k}: ${best.toUpperCase()} +${swing.toFixed(1)}%`, r.d))
-      .on("mouseout", () => onHover("", null));
-    arrow.append("line")
-      .attr("x1", r.x - dx).attr("y1", r.y - dy).attr("x2", x2).attr("y2", y2)
-      .style("stroke", color(best)).style("stroke-width", 2 + 4 * t).style("stroke-linecap", "round");
-    arrow.append("path")
-      .attr("d", "M 0 -6 L 9 0 L 0 6 Z")
-      .attr("transform", `translate(${x2},${y2}) rotate(${angle})`)
-      .style("fill", color(best));
+    const shift = lead(r.d, "pct") - lead(r.d, "real");
+    const dir = shift >= 0 ? 1 : -1;
+    const len = 6 + Math.min(Math.abs(shift), 30);
+    const color = shift >= 0 ? "#d97706" : "#dc2626";
+    const tip = r.x + (dir * len) / 2;
+    mark.append("line")
+      .attr("x1", r.x - (dir * len) / 2).attr("y1", r.y).attr("x2", tip).attr("y2", r.y)
+      .style("stroke", color).style("stroke-width", 4);
+    mark.append("path")
+      .attr("d", `M ${tip + dir * 7} ${r.y} L ${tip} ${r.y - 6} L ${tip} ${r.y + 6} Z`)
+      .style("fill", color);
   });
+}
+
+let svgCache: Record<string, Promise<string>> = {};
+function loadSvg(url: string) {
+  // download once; dropping non-scaling strokes makes zoom and pan much lighter
+  svgCache[url] ||= fetch(url).then((r) => r.text()).then((t) => t.replace(/vector-effect:\s*non-scaling-stroke;/g, ""));
+  return svgCache[url].then((t) => new DOMParser().parseFromString(t, "image/svg+xml"));
 }
 
 function renderMap(
@@ -407,7 +424,7 @@ function renderMap(
 
   (svg as any).call(zoom);
 
-  d3.xml(svgUrl)
+  loadSvg(svgUrl)
     .then((response) => {
       const importedSvg = response.documentElement;
       while (importedSvg.children.length > 0) {
@@ -463,7 +480,7 @@ function renderMap(
           });
       });
 
-      if (mode === "swing" || mode === "gap") drawOverlay(g, data, (data as any).__base, mode, scales, cityNameMap, onHover);
+      if (mode === "swing" || mode === "gap") drawOverlay(g, data, mode, scales, cityNameMap, onHover);
       const bbox = g.node()!.getBBox();
       if (bbox.width > 0 && bbox.height > 0) {
         const scale = Math.min(width / bbox.width, height / bbox.height) * 0.92;
@@ -556,7 +573,8 @@ function DetailedMapView({
           cityAgg = computeCityData(adjusted, candidates);
         }
         setAdjustedData(adjusted);
-        if (cityAgg) Object.defineProperty(cityAgg, "__base", { value: computeCityData(electionData, candidates) });
+        addReal(adjusted, electionData);
+        if (cityAgg) addReal(cityAgg, computeCityData(electionData, ['rte', 'kk', 'so', 'mi']));
         setCityData(cityAgg);
         setLoading(false);
       } catch (err) {
@@ -642,7 +660,8 @@ function DetailedMapView({
         {hasCityMode && (
           <div
             style={{
-              display: "flex",
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
               background: "#e2e8f0",
               borderRadius: "8px",
               padding: "4px",
@@ -681,7 +700,7 @@ function DetailedMapView({
             >
               State Mode
             </button>
-              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "swing" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("swing")}>Swing Arrows</button>
+              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "swing" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("swing")}>Arrows vs 2023</button>
               <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "gap" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("gap")}>Vote Gap</button>
           </div>
         )}
@@ -697,7 +716,7 @@ function DetailedMapView({
                 textTransform: "capitalize",
               }}
             >
-              {hoveredDistrict.name}
+              {titleTr(hoveredDistrict.name)}
             </div>
             <div
               style={{
@@ -741,6 +760,11 @@ function DetailedMapView({
                     </span>
                     <span>
                       %{data.pct} ({data.votes} Votes)
+                      {data.real !== undefined && (
+                        <small style={{ display: "block", textAlign: "right", color: "#64748b" }}>
+                          2023: %{data.real.toFixed(2)} ({parseFloat(data.pct) >= data.real ? "+" : ""}{(parseFloat(data.pct) - data.real).toFixed(2)})
+                        </small>
+                      )}
                     </span>
                   </div>
                 );
@@ -762,6 +786,7 @@ function DetailedMapView({
             fontSize: "0.85rem",
           }}
         >
+          {mode === "swing" && <p>→ Erdoğan did better than in 2023 · ← worse. Longer means a bigger shift.</p>}
           <p>🖱️ Scroll to zoom · Drag to pan</p>
         </div>
       </div>
