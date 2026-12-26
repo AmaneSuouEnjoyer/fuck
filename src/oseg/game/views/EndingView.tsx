@@ -773,7 +773,7 @@ function EndingView(props: EndingViewProps) {
     } else if (currentTab == EndingTab.DetailedMap) {
       const scenarioName = engine.scenarioController?.model?.scenarioName || "";
       let mapType: "turkey" | "us" = "turkey";
-      if (scenarioName === "1964 Colonel") {
+      if (scenarioName === "1964: Kentucky Fried Politics") {
         mapType = "us";
       }
       return <DetailedMapView engine={engine} theme={theme} mapType={mapType} />;
@@ -784,9 +784,8 @@ function EndingView(props: EndingViewProps) {
 
   // Show the Detailed Map button for scenarios that have a map
   const showDetailedMap =
-    scenarioName === "The Goat" ||
-    scenarioName === "Turkish2023" ||
-    scenarioName === "1964 Colonel";
+    scenarioName === "2023: The Election of the Century" ||
+    scenarioName === "1964: Kentucky Fried Politics";
 
   return (
     <div className="EndingView">
