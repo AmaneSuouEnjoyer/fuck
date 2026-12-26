@@ -720,7 +720,7 @@
                 {
                     "issueId": 21475,
                     "issueScore": 0.21,
-                    "weight": 3
+                    "weight": 1
                 },
                 {
                     "issueId": 21476,
@@ -1520,7 +1520,7 @@
                 {
                     "issueId": 21475,
                     "issueScore": 0.38,
-                    "weight": 2.69
+                    "weight": 1
                 },
                 {
                     "issueId": 21476,
