@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useMemo, useEffect, useState, useRef } from "react";
 import { Engine } from "../../engine/Engine";
 import { ThemeModel } from "../../engine/models/ThemeModel";
 import { convertHistoricalResultsToFinalResults } from "../../utils/FinalResultsAdapter";
@@ -444,7 +444,7 @@ function DetailedMapView({
   } | null>(null);
 
   // Load the correct config for this map type
-  const config = mapType === "turkey" ? getTurkeyConfig() : getUSConfig();
+  const config = useMemo(() => (mapType === "turkey" ? getTurkeyConfig() : getUSConfig()), [mapType]);
   const {
     cityNameMap,
     cityNameToPlate,
