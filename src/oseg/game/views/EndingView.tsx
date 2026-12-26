@@ -349,7 +349,7 @@ function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record
     (groups[key] ||= []).push(this);
     titles[key] = mode === "swing" ? names[key] || key : this.getAttribute("title") || id.replace(/^[0-9]+-/, "");
   });
-  g.selectAll("#features path").style("fill", "#e2e8f0");
+  g.selectAll("#features path").style("fill", "#ffffff").style("stroke", "#cbd5e1");
 
   const rows = Object.keys(groups).filter((k) => data[k]?.winner).map((k) => {
     const boxes = groups[k].map((e) => e.getBBox());
@@ -371,7 +371,7 @@ function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record
         .attr("cx", r.x).attr("cy", r.y)
         .attr("r", 2 + 23 * Math.sqrt(r.margin / maxMargin))
         .style("fill", scales[r.d.winner] ? scales[r.d.winner](80) : "#64748b")
-        .style("stroke", "white").style("opacity", 0.85);
+        .style("stroke", "white");
       return;
     }
     const shift = lead(r.d, "pct") - lead(r.d, "real");
@@ -385,6 +385,10 @@ function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record
     mark.append("path")
       .attr("d", `M ${tip + dir * 7} ${r.y} L ${tip} ${r.y - 6} L ${tip} ${r.y + 6} Z`)
       .style("fill", color);
+    mark.append("text")
+      .attr("x", r.x).attr("y", r.y - 8).attr("text-anchor", "middle")
+      .style("font-size", "13px").style("font-weight", "700").style("fill", color)
+      .text(`${shift >= 0 ? "+" : ""}${shift.toFixed(1)}`);
   });
 }
 
@@ -417,12 +421,22 @@ function renderMap(
 
   const g = svg.append("g");
 
+  let shown = d3.zoomIdentity;
+  svg.style("transform-origin", "0 0").style("will-change", "transform").style("display", "block");
   const zoom = d3
     .zoom()
     .scaleExtent([0.3, 20])
-    .on("zoom", (event) => g.attr("transform", event.transform));
+    .on("zoom", (event) => {
+      const t = event.transform, k = t.k / shown.k;
+      svg.style("transform", `translate(${t.x - shown.x * k}px, ${t.y - shown.y * k}px) scale(${k})`);
+    })
+    .on("end", (event) => {
+      shown = event.transform;
+      g.attr("transform", shown.toString());
+      svg.style("transform", null);
+    });
 
-  (svg as any).call(zoom);
+  d3.select(container).style("overflow", "hidden").call(zoom as any);
 
   loadSvg(svgUrl)
     .then((response) => {
@@ -490,7 +504,7 @@ function renderMap(
           .translate(centerX, centerY)
           .scale(scale);
         g.attr("transform", initialTransform.toString());
-        (svg as any).call(zoom.transform, initialTransform);
+        d3.select(container).call(zoom.transform as any, initialTransform);
       }
     })
     .catch((err) => {
@@ -613,7 +627,12 @@ function DetailedMapView({
 
   return (
     <div style={{ display: "flex", height: "80vh", gap: "0", background: "#e9ecf2" }}>
-      <div style={{ flex: 3, position: "relative" }}>
+      <div style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", position: "relative" }}>
+        {mode === "swing" && (
+          <div style={{ position: "absolute", top: 8, left: 8, right: 8, zIndex: 1, background: "white", color: "#0f172a", padding: "6px 10px", borderRadius: 6, pointerEvents: "none" }}>
+            Change in Erdoğan's lead compared with real 2023, in points. <b style={{ color: "#b45309" }}>→ better for Erdoğan</b>, <b style={{ color: "#dc2626" }}>← worse</b>.
+          </div>
+        )}
         {loading && (
           <div style={{ color: theme.primaryGameWindowTextColor, padding: "20px" }}>
             Loading detailed map...
@@ -634,8 +653,8 @@ function DetailedMapView({
 
       <div
         style={{
-          flex: 1,
-          minWidth: "250px",
+          flex: "0 0 260px",
+          minWidth: 0,
           background: "white",
           borderLeft: "2px solid #d1d9e6",
           padding: "20px",
@@ -717,6 +736,11 @@ function DetailedMapView({
               }}
             >
               {titleTr(hoveredDistrict.name)}
+              {mode === "swing" && (
+                <div style={{ fontSize: "1rem", textTransform: "none" }}>
+                  Erdoğan's lead vs 2023: {(lead(hoveredDistrict.data, "pct") - lead(hoveredDistrict.data, "real")).toFixed(1)} points
+                </div>
+              )}
             </div>
             <div
               style={{
