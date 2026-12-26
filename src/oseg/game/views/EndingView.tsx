@@ -230,9 +230,30 @@ function applyProvinceResults(
 
   Object.entries(gameResults).forEach(([provinceName, gameVotes]) => {
     const normalizedProvince = normalizeName(provinceName);
-    const plate = cityNameToPlate[normalizedProvince];
+    let plate = cityNameToPlate[normalizedProvince];
     if (!plate) {
-      console.warn(`Unknown province: ${provinceName}`);
+      // Fallback 1: extract a 1-2 digit plate number if present (e.g. "72 Batman")
+      const numMatch = provinceName.match(/\b(\d{1,2})\b/);
+      if (numMatch) {
+        const candidatePlate = numMatch[1].padStart(2, "0");
+        if (Object.values(cityNameToPlate).includes(candidatePlate)) {
+          plate = candidatePlate;
+        }
+      }
+    }
+    if (!plate) {
+      // Fallback 2: substring match, longest key first (handles "Batman Province",
+      // "Afyon" vs "Afyonkarahisar", zero-width chars, etc.)
+      const keys = Object.keys(cityNameToPlate).sort((a, b) => b.length - a.length);
+      for (const key of keys) {
+        if (key.length >= 4 && (normalizedProvince.includes(key) || key.includes(normalizedProvince))) {
+          plate = cityNameToPlate[key];
+          break;
+        }
+      }
+    }
+    if (!plate) {
+      console.warn(`Unknown province: ${provinceName} (normalized: ${normalizedProvince})`);
       return;
     }
 
