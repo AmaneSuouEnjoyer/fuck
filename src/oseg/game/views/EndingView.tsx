@@ -318,11 +318,71 @@ function applyProvinceResults(
 // ============================================================
 // D3 RENDER FUNCTION (generic)
 // ============================================================
+// Swing arrows (vs real 2023) and winning-margin circles
+function drawOverlay(g: any, data: any, base: any, mode: string, scales: any, names: Record<string, string>, onHover: any) {
+  const num = (v: any) => parseInt(String(v).replace(/\./g, "")) || 0;
+  const color = (c: string) => (scales[c] ? scales[c](80) : "#64748b");
+  const groups: Record<string, { els: any[]; title: string }> = {};
+  d3.selectAll("#features > g").each(function (this: any) {
+    const id = normalizeName(this.getAttribute("id") || "");
+    const key = mode === "swing" ? id.split("-")[0] : id;
+    (groups[key] ||= { els: [], title: this.getAttribute("title") || id.replace(/^[0-9]+-/, "") }).els.push(this);
+  });
+  d3.selectAll("#features path").style("fill", "#e2e8f0");
+
+  const rows = Object.entries(groups).filter(([k]) => data[k]).map(([k, group]) => {
+    const d = data[k];
+    const boxes = group.els.map((e) => e.getBBox());
+    const x = boxes.reduce((a, b) => a + b.x + b.width / 2, 0) / boxes.length;
+    const y = boxes.reduce((a, b) => a + b.y + b.height / 2, 0) / boxes.length;
+    const votes = Object.keys(d).filter((c) => c !== "winner").map((c) => num(d[c].votes)).sort((a, b) => b - a);
+    return { k, d, x, y, title: group.title, margin: votes[0] - (votes[1] || 0) };
+  });
+  const maxMargin = Math.max(1, ...rows.map((r) => r.margin));
+
+  rows.forEach((r) => {
+    if (mode === "gap") {
+      if (!r.d.winner) return;
+      g.append("circle")
+        .attr("cx", r.x).attr("cy", r.y)
+        .attr("r", 2 + 23 * Math.sqrt(r.margin / maxMargin))
+        .style("fill", color(r.d.winner)).style("stroke", "white").style("opacity", 0.85)
+        .on("mouseover", () => onHover(r.title, r.d))
+        .on("mouseout", () => onHover("", null));
+      return;
+    }
+    let best = "";
+    let swing = 0;
+    Object.keys(r.d).filter((c) => c !== "winner").forEach((c) => {
+      const before = base?.[r.k]?.[c === "my" ? "kk" : c];
+      const diff = parseFloat(r.d[c].pct || 0) - parseFloat(before?.pct || 0);
+      if (diff > swing) { best = c; swing = diff; }
+    });
+    if (!best) return;
+    const t = Math.min(swing, 20) / 20;
+    const len = 10 + 40 * t;
+    const dx = best === "rte" ? len / 2 : best === "kk" || best === "my" ? -len / 2 : 0;
+    const dy = dx === 0 ? -len / 2 : 0;
+    const x2 = r.x + dx, y2 = r.y + dy;
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const arrow = g.append("g")
+      .on("mouseover", () => onHover(`${names[r.k] || r.k}: ${best.toUpperCase()} +${swing.toFixed(1)}%`, r.d))
+      .on("mouseout", () => onHover("", null));
+    arrow.append("line")
+      .attr("x1", r.x - dx).attr("y1", r.y - dy).attr("x2", x2).attr("y2", y2)
+      .style("stroke", color(best)).style("stroke-width", 2 + 4 * t).style("stroke-linecap", "round");
+    arrow.append("path")
+      .attr("d", "M 0 -6 L 9 0 L 0 6 Z")
+      .attr("transform", `translate(${x2},${y2}) rotate(${angle})`)
+      .style("fill", color(best));
+  });
+}
+
 function renderMap(
   container: HTMLDivElement,
   data: any,
   onHover: (name: string, districtData: any) => void,
-  mode: "district" | "city",
+  mode: "district" | "city" | "swing" | "gap",
   svgUrl: string,
   scales: any,
   cityNameMap: Record<string, string>
@@ -360,7 +420,7 @@ function renderMap(
         let districtData;
         let name;
 
-        if (mode === "district") {
+        if (mode === "district" || mode === "gap") {
           districtData = data[idKey];
           name = group.attr("title") || idKey.replace(/^[0-9]+-/, "").replace(/-/g, " ");
         } else {
@@ -403,6 +463,7 @@ function renderMap(
           });
       });
 
+      if (mode === "swing" || mode === "gap") drawOverlay(g, data, (data as any).__base, mode, scales, cityNameMap, onHover);
       const bbox = g.node()!.getBBox();
       if (bbox.width > 0 && bbox.height > 0) {
         const scale = Math.min(width / bbox.width, height / bbox.height) * 0.92;
@@ -437,7 +498,7 @@ function DetailedMapView({
   const [error, setError] = useState<string | null>(null);
   const [adjustedData, setAdjustedData] = useState<any>(null);
   const [cityData, setCityData] = useState<any>(null);
-  const [mode, setMode] = useState<"district" | "city">("district");
+  const [mode, setMode] = useState<"district" | "city" | "swing" | "gap">("district");
   const [hoveredDistrict, setHoveredDistrict] = useState<{
     name: string;
     data: any;
@@ -495,6 +556,7 @@ function DetailedMapView({
           cityAgg = computeCityData(adjusted, candidates);
         }
         setAdjustedData(adjusted);
+        if (cityAgg) Object.defineProperty(cityAgg, "__base", { value: computeCityData(electionData, candidates) });
         setCityData(cityAgg);
         setLoading(false);
       } catch (err) {
@@ -512,7 +574,7 @@ function DetailedMapView({
     if (!loading && !error && adjustedData && containerRef.current) {
       requestAnimationFrame(() => {
         if (containerRef.current) {
-          const dataToRender = mode === "district" ? adjustedData : cityData;
+          const dataToRender = mode === "district" || mode === "gap" ? adjustedData : cityData;
           if (dataToRender) {
             renderMap(
               containerRef.current,
@@ -619,6 +681,8 @@ function DetailedMapView({
             >
               State Mode
             </button>
+              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "swing" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("swing")}>Swing Arrows</button>
+              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "gap" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("gap")}>Vote Gap</button>
           </div>
         )}
 
