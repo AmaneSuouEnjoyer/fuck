@@ -142,8 +142,8 @@
                 }
             ],
             "description": "A hardline loyalist with decades of political power. Aligning with him signals strength to conservative voters.",
-			"imageUrl": "https://ia902904.us.archive.org/21/items/kek_20260513/kek.jpg",            
-			"runningMateIds": [],
+            "imageUrl": "https://ia902904.us.archive.org/21/items/kek_20260513/kek.jpg",
+            "runningMateIds": [],
             "startingGlobalMultiplier": 0.01
         },
         {
@@ -736,7 +736,7 @@
             "baseCandidateStateModifiers": [
                 {
                     "candidateId": 33650,
-                    "amount": 1
+                    "amount": 0.8
                 },
                 {
                     "candidateId": 33651,
@@ -1536,7 +1536,7 @@
             "baseCandidateStateModifiers": [
                 {
                     "candidateId": 33650,
-                    "amount": 1
+                    "amount": 0.8
                 },
                 {
                     "candidateId": 33651,
@@ -4176,7 +4176,7 @@
             "baseCandidateStateModifiers": [
                 {
                     "candidateId": 33650,
-                    "amount": 1.01
+                    "amount": 1.58
                 },
                 {
                     "candidateId": 33651,
