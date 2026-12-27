@@ -338,8 +338,10 @@ function lead(d: any, field: "pct" | "real") {
   return v("rte") - Math.max(v("kk"), v("my"));
 }
 
+const PARTY_COLORS: Record<string, string> = { rte: "#f5b82e", kk: "#f26b6b", my: "#f26b6b", so: "#6ea8fe", mi: "#5fd38d" };
+
 // Arrows (shift vs real 2023, per province) and winning-margin circles
-function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record<string, string>, onHover: any) {
+function drawOverlay(g: any, data: any, mode: string, names: Record<string, string>, onHover: any) {
   const num = (v: any) => parseInt(String(v).replace(/\./g, "")) || 0;
   const groups: Record<string, any[]> = {};
   const titles: Record<string, string> = {};
@@ -349,7 +351,10 @@ function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record
     (groups[key] ||= []).push(this);
     titles[key] = mode === "swing" ? names[key] || key : this.getAttribute("title") || id.replace(/^[0-9]+-/, "");
   });
-  g.selectAll("#features path").style("fill", "#ffffff").style("stroke", "#cbd5e1");
+  g.selectAll("#features path").style("fill", "#ffffff")
+    .style("stroke", mode === "swing" ? "#ffffff" : "#e2e8f0").style("stroke-width", mode === "swing" ? "1.5px" : "0.7px");
+  g.selectAll("#iller path").style("fill", "none").style("stroke", "#64748b").style("stroke-width", "2px")
+    .style("pointer-events", "none");
 
   const rows = Object.keys(groups).filter((k) => data[k]?.winner).map((k) => {
     const boxes = groups[k].map((e) => e.getBBox());
@@ -370,23 +375,20 @@ function drawOverlay(g: any, data: any, mode: string, scales: any, names: Record
       mark.append("circle")
         .attr("cx", r.x).attr("cy", r.y)
         .attr("r", 2 + 23 * Math.sqrt(r.margin / maxMargin))
-        .style("fill", scales[r.d.winner] ? scales[r.d.winner](80) : "#64748b")
+        .style("fill", PARTY_COLORS[r.d.winner] || "#94a3b8").style("fill-opacity", 0.8)
         .style("stroke", "white");
       return;
     }
     const shift = lead(r.d, "pct") - lead(r.d, "real");
-    const dir = shift >= 0 ? 1 : -1;
-    const len = 6 + Math.min(Math.abs(shift), 30);
-    const color = shift >= 0 ? "#d97706" : "#dc2626";
-    const tip = r.x + (dir * len) / 2;
-    mark.append("line")
-      .attr("x1", r.x - (dir * len) / 2).attr("y1", r.y).attr("x2", tip).attr("y2", r.y)
-      .style("stroke", color).style("stroke-width", 4);
+    const len = 12 + Math.min(Math.abs(shift), 30);
+    const color = shift >= 0 ? "#e08a00" : "#dc2626";
+    const angle = shift >= 0 ? -35 : -145;
     mark.append("path")
-      .attr("d", `M ${tip + dir * 7} ${r.y} L ${tip} ${r.y - 6} L ${tip} ${r.y + 6} Z`)
+      .attr("d", `M ${-len / 2} -2 H ${len / 2 - 8} V -7 L ${len / 2 + 2} 0 L ${len / 2 - 8} 7 V 2 H ${-len / 2} Z`)
+      .attr("transform", `translate(${r.x},${r.y + 4}) rotate(${angle})`)
       .style("fill", color);
     mark.append("text")
-      .attr("x", r.x).attr("y", r.y - 8).attr("text-anchor", "middle")
+      .attr("x", r.x).attr("y", r.y - 14).attr("text-anchor", "middle")
       .style("font-size", "13px").style("font-weight", "700").style("fill", color)
       .text(`${shift >= 0 ? "+" : ""}${shift.toFixed(1)}`);
   });
@@ -494,7 +496,7 @@ function renderMap(
           });
       });
 
-      if (mode === "swing" || mode === "gap") drawOverlay(g, data, mode, scales, cityNameMap, onHover);
+      if (mode === "swing" || mode === "gap") drawOverlay(g, data, mode, cityNameMap, onHover);
       const bbox = g.node()!.getBBox();
       if (bbox.width > 0 && bbox.height > 0) {
         const scale = Math.min(width / bbox.width, height / bbox.height) * 0.92;
@@ -630,7 +632,7 @@ function DetailedMapView({
       <div style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", position: "relative" }}>
         {mode === "swing" && (
           <div style={{ position: "absolute", top: 8, left: 8, right: 8, zIndex: 1, background: "white", color: "#0f172a", padding: "6px 10px", borderRadius: 6, pointerEvents: "none" }}>
-            Change in Erdoğan's lead compared with real 2023, in points. <b style={{ color: "#b45309" }}>→ better for Erdoğan</b>, <b style={{ color: "#dc2626" }}>← worse</b>.
+            Change in Erdoğan's lead compared with real 2023, in points. <b style={{ color: "#b45309" }}>↗ better for Erdoğan</b>, <b style={{ color: "#dc2626" }}>↖ worse</b>.
           </div>
         )}
         {loading && (
@@ -810,7 +812,7 @@ function DetailedMapView({
             fontSize: "0.85rem",
           }}
         >
-          {mode === "swing" && <p>→ Erdoğan did better than in 2023 · ← worse. Longer means a bigger shift.</p>}
+          {mode === "swing" && <p>↗ Erdoğan did better than in 2023 · ↖ worse. Longer means a bigger shift.</p>}
           <p>🖱️ Scroll to zoom · Drag to pan</p>
         </div>
       </div>
