@@ -338,7 +338,7 @@ function lead(d: any, field: "pct" | "real") {
   return v("rte") - Math.max(v("kk"), v("my"));
 }
 
-const PARTY_COLORS: Record<string, string> = { rte: "#f5b82e", kk: "#f26b6b", my: "#f26b6b", so: "#6ea8fe", mi: "#5fd38d" };
+const PARTY_COLORS: Record<string, string> = { rte: "#f5b82e", kk: "#f26b6b", my: "#f26b6b", so: "#6ea8fe", mi: "#5fd38d", sd: "#8b5cf6", fe: "#ea580c" };
 
 // Arrows (shift vs real 2023, per province) and winning-margin circles
 function drawOverlay(g: any, data: any, mode: string, names: Record<string, string>, onHover: any) {
@@ -369,6 +369,7 @@ function drawOverlay(g: any, data: any, mode: string, names: Record<string, stri
   rows.forEach((r) => {
     const mark = g.append("g")
       .style("cursor", "pointer")
+      .on("click", () => onHover(r.title, r.d, true))
       .on("mouseover", () => onHover(r.title, r.d))
       .on("mouseout", () => onHover("", null));
     if (mode === "gap") {
@@ -397,14 +398,14 @@ function drawOverlay(g: any, data: any, mode: string, names: Record<string, stri
 let svgCache: Record<string, Promise<string>> = {};
 function loadSvg(url: string) {
   // download once; dropping non-scaling strokes makes zoom and pan much lighter
-  svgCache[url] ||= fetch(url).then((r) => r.text()).then((t) => t.replace(/vector-effect:\s*non-scaling-stroke;/g, ""));
+  svgCache[url] ||= fetch(url).then((r) => r.text()).then((t) => t.replace(/vector-effect:\s*non-scaling-stroke;/g, "").replace(/g#features > g:hover\s*\{[^}]*\}/g, ""));
   return svgCache[url].then((t) => new DOMParser().parseFromString(t, "image/svg+xml"));
 }
 
 function renderMap(
   container: HTMLDivElement,
   data: any,
-  onHover: (name: string, districtData: any) => void,
+  onHover: (name: string, districtData: any, pick?: boolean) => void,
   mode: "district" | "city" | "swing" | "gap",
   svgUrl: string,
   scales: any,
@@ -423,19 +424,16 @@ function renderMap(
 
   const g = svg.append("g");
 
-  let shown = d3.zoomIdentity;
-  svg.style("transform-origin", "0 0").style("will-change", "transform").style("display", "block");
+  svg.style("display", "block");
+  let frame = 0;
   const zoom = d3
     .zoom()
     .scaleExtent([0.3, 20])
+    .clickDistance(5)
     .on("zoom", (event) => {
-      const t = event.transform, k = t.k / shown.k;
-      svg.style("transform", `translate(${t.x - shown.x * k}px, ${t.y - shown.y * k}px) scale(${k})`);
-    })
-    .on("end", (event) => {
-      shown = event.transform;
-      g.attr("transform", shown.toString());
-      svg.style("transform", null);
+      const t = event.transform.toString();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => g.attr("transform", t));
     });
 
   d3.select(container).style("overflow", "hidden").call(zoom as any);
@@ -476,11 +474,8 @@ function renderMap(
         }
 
         group
+          .on("click", () => districtData && onHover(name, districtData, true))
           .on("mouseover", function () {
-            group.selectAll("path")
-              .style("opacity", 0.8)
-              .style("stroke", "#0f172a")
-              .style("stroke-width", "1.5px");
             if (districtData) {
               onHover(name, districtData);
             } else {
@@ -488,10 +483,6 @@ function renderMap(
             }
           })
           .on("mouseout", function () {
-            group.selectAll("path")
-              .style("opacity", 1)
-              .style("stroke", "#ffffff")
-              .style("stroke-width", "0.5px");
             onHover("", null);
           });
       });
@@ -532,6 +523,7 @@ function DetailedMapView({
   const [adjustedData, setAdjustedData] = useState<any>(null);
   const [cityData, setCityData] = useState<any>(null);
   const [mode, setMode] = useState<"district" | "city" | "swing" | "gap">("district");
+  const [pinned, setPinned] = useState<{ name: string; data: any } | null>(null);
   const [hoveredDistrict, setHoveredDistrict] = useState<{
     name: string;
     data: any;
@@ -613,8 +605,9 @@ function DetailedMapView({
             renderMap(
               containerRef.current,
               dataToRender,
-              (name, data) => {
-                setHoveredDistrict(data ? { name, data } : null);
+              (name, data, pick) => {
+                if (pick) setPinned((old) => (old && old.data === data ? null : { name, data }));
+                else setHoveredDistrict(data ? { name, data } : null);
               },
               mode,
               svgUrl,
@@ -701,7 +694,7 @@ function DetailedMapView({
                 color: mode === "district" ? "#0f172a" : "#64748b",
                 boxShadow: mode === "district" ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
               }}
-              onClick={() => setMode("district")}
+              onClick={() => { setPinned(null); setMode("district"); }}
             >
               District Mode
             </button>
@@ -717,16 +710,16 @@ function DetailedMapView({
                 color: mode === "city" ? "#0f172a" : "#64748b",
                 boxShadow: mode === "city" ? "0 1px 3px rgba(0,0,0,0.12)" : "none",
               }}
-              onClick={() => setMode("city")}
+              onClick={() => { setPinned(null); setMode("city"); }}
             >
               State Mode
             </button>
-              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "swing" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("swing")}>Arrows vs 2023</button>
-              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "gap" ? "white" : "transparent", color: "#0f172a" }} onClick={() => setMode("gap")}>Vote Gap</button>
+              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "swing" ? "white" : "transparent", color: "#0f172a" }} onClick={() => { setPinned(null); setMode("swing"); }}>Arrows vs 2023</button>
+              <button style={{ flex: 1, border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 600, background: mode === "gap" ? "white" : "transparent", color: "#0f172a" }} onClick={() => { setPinned(null); setMode("gap"); }}>Vote Gap</button>
           </div>
         )}
 
-        {hoveredDistrict ? (
+        {(pinned ?? hoveredDistrict) ? (
           <>
             <div
               style={{
@@ -737,10 +730,13 @@ function DetailedMapView({
                 textTransform: "capitalize",
               }}
             >
-              {titleTr(hoveredDistrict.name)}
+              {titleTr((pinned ?? hoveredDistrict)!.name)}
+              {pinned && (
+                <button onClick={() => setPinned(null)} style={{ display: "block", fontSize: "0.9rem", cursor: "pointer" }}>🔒 Locked · click to unlock</button>
+              )}
               {mode === "swing" && (
                 <div style={{ fontSize: "1rem", textTransform: "none" }}>
-                  Erdoğan's lead vs 2023: {(lead(hoveredDistrict.data, "pct") - lead(hoveredDistrict.data, "real")).toFixed(1)} points
+                  Erdoğan's lead vs 2023: {(lead((pinned ?? hoveredDistrict)!.data, "pct") - lead((pinned ?? hoveredDistrict)!.data, "real")).toFixed(1)} points
                 </div>
               )}
             </div>
@@ -752,10 +748,15 @@ function DetailedMapView({
                 lineHeight: "1.8",
               }}
             >
-              {candidates.map((key) => {
-                const data = hoveredDistrict.data[key];
+              {[...candidates]
+                .sort((x, y) => {
+                  const votes = (c: string) => parseInt(String((pinned ?? hoveredDistrict)!.data[c]?.votes ?? 0).replace(/\./g, "")) || 0;
+                  return votes(y) - votes(x);
+                })
+                .map((key) => {
+                const data = (pinned ?? hoveredDistrict)!.data[key];
                 if (!data) return null;
-                const isWinner = hoveredDistrict.data.winner === key;
+                const isWinner = (pinned ?? hoveredDistrict)!.data.winner === key;
                 return (
                   <div
                     key={key}
