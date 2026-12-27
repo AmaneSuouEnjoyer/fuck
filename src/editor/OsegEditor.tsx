@@ -67,6 +67,7 @@ const templateNames = [
     "TCT 2000",
     "TCT 2016",
     "Blank",
+    "The Goat",
 	"Turkish2023",
 	"1964 Colonel"
 ];
